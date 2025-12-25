@@ -1,0 +1,115 @@
+version: '3.8'
+
+services:
+  postgres_raw:
+    image: postgres:15
+    container_name: postgres_raw
+    environment:
+      POSTGRES_DB: moex_raw
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_raw_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres_dwh:
+    image: postgres:15
+    container_name: postgres_dwh
+    environment:
+      POSTGRES_DB: moex_dwh
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_dwh_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  prefect-server:
+    image: prefecthq/prefect:2-python3.11
+    container_name: prefect_server
+    command: >
+      sh -c "pip install pandas psycopg2-binary requests sqlalchemy dask[complete] && 
+             prefect server start --host 0.0.0.0"
+    ports:
+      - "4200:4200"
+    environment:
+      PREFECT_API_URL: http://localhost:4200/api
+    volumes:
+      - ./flows:/app/flows
+      - ./dask_jobs:/app/dask_jobs
+      - ./data:/app/data
+    depends_on:
+      - postgres_raw
+      - postgres_dwh
+
+  prefect-worker:
+    image: prefecthq/prefect:2-python3.11
+    container_name: prefect_worker
+    command: >
+      sh -c "pip install dask[complete] pandas psycopg2-binary requests && 
+             prefect worker start --pool default-pool --type process"
+    environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
+    volumes:
+      - ./flows:/app/flows
+      - ./dask_jobs:/app/dask_jobs
+      - ./data:/app/data
+    depends_on:
+      - prefect-server
+      - postgres_raw
+      - postgres_dwh
+
+  dask-scheduler:
+    image: daskdev/dask:latest
+    container_name: dask_scheduler
+    command: dask-scheduler --host 0.0.0.0
+    ports:
+      - "8786:8786"
+      - "8787:8787"
+    environment:
+      - EXTRA_CONDA_PACKAGES=psycopg2-binary requests
+    volumes:
+      - ./dask_jobs:/app/dask_jobs
+      - ./data:/app/data
+
+  dask-worker:
+    image: daskdev/dask:latest
+    container_name: dask_worker
+    command: dask-worker tcp://dask-scheduler:8786
+    depends_on:
+      - dask-scheduler
+    environment:
+      - EXTRA_CONDA_PACKAGES=psycopg2-binary requests
+    volumes:
+      - ./dask_jobs:/app/dask_jobs
+      - ./data:/app/data
+
+  jupyter:
+    image: jupyter/scipy-notebook:latest
+    container_name: jupyter_notebook
+    ports:
+      - "8888:8888"
+    environment:
+      JUPYTER_ENABLE_LAB: yes
+      JUPYTER_TOKEN: moex2024
+    volumes:
+      - ./dashboards:/home/jovyan/work
+      - ./data:/home/jovyan/data
+      - ./dask_jobs:/home/jovyan/dask_jobs
+    command: start-notebook.sh --NotebookApp.token='moex2024' --NotebookApp.password=''
+
+volumes:
+  postgres_raw_data:
+  postgres_dwh_data:
+
