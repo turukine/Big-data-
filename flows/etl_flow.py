@@ -36,8 +36,6 @@ def extract_moex_data(engine, date: str = None):
     
     print(f"Извлечение данных за {date}")
     
-    # API Московской биржи для получения данных о торгах
-    # Используем публичное API для получения данных по акциям
     url = "https://iss.moex.com/iss/history/engines/stock/markets/shares/securities.json"
     
     params = {
@@ -59,7 +57,6 @@ def extract_moex_data(engine, date: str = None):
             
             if df.empty:
                 print(f"Нет данных за {date}, используем тестовые данные")
-                # Создаем тестовые данные для демонстрации
                 df = generate_sample_data(date)
         else:
             print(f"Неожиданный формат ответа API, используем тестовые данные")
@@ -156,9 +153,8 @@ def load_raw_to_db(raw_file: str, engine):
         'NUMTRADES': 'numtrades'
     }, inplace=True)
     
-    # Выбор только нужных колонок
     columns_to_load = ['tradedate', 'secid', 'open', 'low', 'high', 'close', 
-                      'volume', 'value', 'numtrades']
+                       'volume', 'value', 'numtrades']
     df_to_load = df[columns_to_load].copy()
     
     df_to_load.to_sql('moex_raw_data', engine, if_exists='append', index=False)
@@ -181,7 +177,6 @@ def transform_with_dask(raw_file: str):
     """
     print("Начало трансформации данных с Dask")
     
-    # Импорт здесь, чтобы избежать проблем при запуске Prefect
     import sys
     sys.path.append('/app')
     from dask_jobs.dask_transform import process_moex_data
@@ -226,7 +221,6 @@ def load_to_dwh(processed_file: str, engine):
         """))
         conn.commit()
     
-    # Загрузка данных (upsert)
     df['tradedate'] = pd.to_datetime(df['tradedate'])
     
     for _, row in df.iterrows():

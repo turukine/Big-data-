@@ -1,2 +1,1 @@
-# Prefect flows module
-
+"""Prefect flows module for MOEX data processing."""

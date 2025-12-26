@@ -66,7 +66,6 @@ postgres_dwh_data/
 *.temp
 *.png
 !docs/*.png
-!*.png  # Разрешаем только в корне, если нужно
 
 # Database dumps
 *.sql

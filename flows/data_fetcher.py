@@ -6,7 +6,6 @@ import requests
 import pandas as pd
 from datetime import datetime, timedelta
 from pathlib import Path
-import json
 
 
 def fetch_moex_data(date: str = None, security: str = None):
@@ -23,7 +22,6 @@ def fetch_moex_data(date: str = None, security: str = None):
     if date is None:
         date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     
-    # API для получения исторических данных
     base_url = "https://iss.moex.com/iss/history/engines/stock/markets/shares/securities.json"
     
     params = {
@@ -41,7 +39,6 @@ def fetch_moex_data(date: str = None, security: str = None):
         
         data = response.json()
         
-        # Парсинг ответа MOEX API
         if 'history' in data and 'data' in data['history']:
             columns = data['history']['columns']
             rows = data['history']['data']
@@ -140,7 +137,6 @@ if __name__ == "__main__":
     
     if len(sys.argv) > 1:
         if sys.argv[1] == "fetch":
-            # Получение данных за один день
             date = sys.argv[2] if len(sys.argv) > 2 else None
             df = fetch_moex_data(date)
             if not df.empty:
@@ -150,16 +146,14 @@ if __name__ == "__main__":
                 print(f"Данные сохранены в {output_file}")
         
         elif sys.argv[1] == "fetch_range":
-            # Получение данных за период
             start_date = sys.argv[2]
             end_date = sys.argv[3] if len(sys.argv) > 3 else start_date
             fetch_multiple_days(start_date, end_date)
         
         elif sys.argv[1] == "list":
-            # Список инструментов
             securities = get_available_securities()
             print("\nДоступные инструменты:")
-            for sec in sorted(securities)[:20]:  # Показываем первые 20
+            for sec in sorted(securities)[:20]:
                 print(f"  - {sec}")
     else:
         print("Использование:")

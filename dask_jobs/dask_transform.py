@@ -33,8 +33,6 @@ def process_moex_data(raw_file: str, output_dir: str = None) -> str:
         output_dir = Path(output_dir)
         os.makedirs(output_dir, exist_ok=True)
     
-    # Чтение данных с Dask (может обрабатывать большие файлы по частям)
-    # Для небольших файлов используем pandas, для больших - dask
     file_size = os.path.getsize(raw_file) / (1024 * 1024)  # размер в MB
     
     if file_size > 100:  # Если файл больше 100MB, используем Dask
@@ -43,21 +41,15 @@ def process_moex_data(raw_file: str, output_dir: str = None) -> str:
     else:
         print(f"Файл небольшой ({file_size:.2f} MB), используем Pandas")
         df = pd.read_csv(raw_file)
-        ddf = dd.from_pandas(df, npartitions=4)  # Разбиваем на 4 партиции для параллельной обработки
+        ddf = dd.from_pandas(df, npartitions=4)
     
     print(f"Данные загружены, количество партиций: {ddf.npartitions}")
     
-    # Преобразование типов данных
     print("Преобразование типов данных...")
     ddf['TRADEDATE'] = dd.to_datetime(ddf['TRADEDATE'])
     
-    # Вычисление метрик с использованием Dask
     print("Вычисление метрик...")
-    
-    # Группировка по дате и инструменту для агрегации
     grouped = ddf.groupby(['TRADEDATE', 'SECID'])
-    
-    # Вычисление агрегированных метрик
     analytics = grouped.agg({
         'OPEN': ['first', 'mean'],
         'CLOSE': ['last', 'mean'],
@@ -68,31 +60,21 @@ def process_moex_data(raw_file: str, output_dir: str = None) -> str:
         'NUMTRADES': 'sum'
     }).compute()
     
-    # Упрощение мультииндекса колонок
     analytics.columns = ['open_first', 'open_mean', 'close_last', 'close_mean', 
                         'low_min', 'high_max', 'volume_sum', 'value_sum', 'numtrades_sum']
     
-    # Вычисление производных метрик
     print("Вычисление производных метрик...")
-    
-    # Дневная доходность (daily return)
     analytics['daily_return'] = (
         (analytics['close_last'] - analytics['open_first']) / analytics['open_first'] * 100
     )
     
-    # Волатильность (размах цены относительно средней)
     analytics['price_range'] = analytics['high_max'] - analytics['low_min']
     analytics['avg_price'] = (analytics['open_mean'] + analytics['close_mean']) / 2
     analytics['volatility'] = (
         analytics['price_range'] / analytics['avg_price'] * 100
     )
-    
-    # Объемно-взвешенная цена (VWAP approximation)
-    # VWAP ≈ сумма(цена * объем) / сумма(объем)
-    # Используем среднюю цену как приближение
     analytics['volume_weighted_price'] = analytics['avg_price']
     
-    # Переименование колонок для финального результата
     result = analytics.reset_index()
     result = result.rename(columns={
         'TRADEDATE': 'tradedate',
@@ -100,8 +82,6 @@ def process_moex_data(raw_file: str, output_dir: str = None) -> str:
         'volume_sum': 'total_volume',
         'value_sum': 'total_value'
     })
-    
-    # Выбор финальных колонок
     final_columns = [
         'tradedate', 'secid', 'daily_return', 'volatility', 
         'avg_price', 'total_volume', 'total_value', 
@@ -109,11 +89,7 @@ def process_moex_data(raw_file: str, output_dir: str = None) -> str:
     ]
     
     result = result[final_columns]
-    
-    # Обработка NaN значений
     result = result.fillna(0)
-    
-    # Сохранение результата
     output_file = output_dir / f"moex_processed_{result['tradedate'].iloc[0].strftime('%Y-%m-%d')}.csv"
     result.to_csv(output_file, index=False)
     
@@ -144,17 +120,10 @@ def process_multiple_days(raw_files: list, output_dir: str = None) -> str:
         processed_file = process_moex_data(raw_file, output_dir)
         processed_files.append(processed_file)
     
-    # Объединение всех обработанных файлов
     print("Объединение обработанных данных...")
     
-    dfs = []
-    for pf in processed_files:
-        df = pd.read_csv(pf)
-        dfs.append(df)
-    
+    dfs = [pd.read_csv(pf) for pf in processed_files]
     combined = pd.concat(dfs, ignore_index=True)
-    
-    # Сохранение объединенного результата
     if output_dir is None:
         output_dir = Path(processed_files[0]).parent
     else:
@@ -169,7 +138,6 @@ def process_multiple_days(raw_files: list, output_dir: str = None) -> str:
 
 
 if __name__ == "__main__":
-    # Тестирование локально
     import sys
     
     if len(sys.argv) > 1:

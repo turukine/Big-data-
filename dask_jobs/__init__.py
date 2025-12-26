@@ -1,2 +1,1 @@
-# Dask jobs module
-
+"""Dask jobs module for parallel data processing."""
